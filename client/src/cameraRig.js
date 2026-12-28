@@ -23,13 +23,15 @@ const POSITION_SMOOTHING_RATE = 7; // higher = snappier / less lag behind the ca
 const TARGET_SMOOTHING_RATE = 9;
 const OBSTRUCTION_MARGIN_M = 1.2; // how far in front of a hit wall the camera stops
 const MIN_CAMERA_DISTANCE_M = 2;
+const STREET_NEAR_CLIP_M = .1;
+const DRONE_NEAR_CLIP_M = 1;
 
 export class CameraRig {
   constructor(scene, streetSpace) {
     this.streetSpace = streetSpace;
     this.scene = scene;
     this.camera = new UniversalCamera('gameCam', new Vector3(0, 5, -10), scene);
-    this.camera.minZ = 0.1;
+    this.camera.minZ = STREET_NEAR_CLIP_M;
     this.camera.maxZ = 1400;
     this.modeIndex = 0;
     this._smoothedPosition = null;
@@ -52,6 +54,9 @@ export class CameraRig {
   update(deltaSeconds, carPosition, carHeading) {
     const forward = new Vector3(Math.sin(carHeading), 0, Math.cos(carHeading));
     const mode = this.mode;
+    // Overhead rays hit two closely spaced surfaces: the asphalt and terrain.
+    // A farther near plane gives those depths more precision in this view.
+    this.camera.minZ = mode === 'drone' ? DRONE_NEAR_CLIP_M : STREET_NEAR_CLIP_M;
 
     let desiredPosition;
     let desiredTarget;

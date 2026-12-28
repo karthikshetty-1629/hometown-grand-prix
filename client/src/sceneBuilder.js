@@ -7,7 +7,7 @@ import {StreetSpace,safeWalkways} from './streetGeometry.js';
 import {driveSession} from './routePicker.js';
 import { laneMarkingLayout } from './laneMarkings.js';
 import { mappedCrosswalks, crosswalkStripes } from './crosswalks.js';
-import { CURB_WIDTH, FOOTPATH_WIDTH, ROAD_SURFACE_Y } from './sceneDimensions.js';
+import { CURB_WIDTH, FOOTPATH_WIDTH, GROUND_SURFACE_Y, ROAD_SURFACE_Y } from './sceneDimensions.js';
 function material(scene,name,hex){const m=new StandardMaterial(name,scene);m.diffuseColor=Color3.FromHexString(hex);m.specularColor=Color3.Black();return m}
 function merge(meshes,mat){
  const tiles=new Map();
@@ -20,7 +20,7 @@ function strip(scene,name,a,b,width,height=ROAD_SURFACE_Y,overlap=.03){const dx=
 export async function buildScene(scene,chunk,progress=async()=>{}){
  await progress(40,"Laying out your streets…");
  const space=new StreetSpace(chunk),walkways=safeWalkways(chunk,space);chunk.walkways=walkways;chunk.streetSpace=space;
- const ground=MeshBuilder.CreateGround('city-ground',{width:14000,height:14000},scene);ground.position.y=-.055;ground.material=material(scene,'ground','#a0a290');ground.receiveShadows=true;
+ const ground=MeshBuilder.CreateGround('city-ground',{width:14000,height:14000},scene);ground.position.y=GROUND_SURFACE_Y;ground.material=material(scene,'ground','#a0a290');ground.receiveShadows=true;
  const roadMat=material(scene,'asphalt','#454a4b'),sideMat=material(scene,'concrete','#b9b6aa');
  const roads=[],joints=new Map();
  for(const s of chunk.road_segments){roads.push(strip(scene,'road',s.a,s.b,s.width_m));for(const p of[s.a,s.b]){const key=`${p.x},${p.z}`;if(!joints.has(key)||joints.get(key).width<s.width_m)joints.set(key,{...p,width:s.width_m})}}

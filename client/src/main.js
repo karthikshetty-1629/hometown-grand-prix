@@ -169,7 +169,6 @@ async function main() {
       }
     }
 
-    scene.render();
     frameCount++;performanceTick+=engine.getDeltaTime();
     if(performanceTick>2000){
       const fps=Math.round(frameCount*1000/performanceTick);
@@ -177,6 +176,9 @@ async function main() {
       if(fps<26 && engine.getHardwareScalingLevel()<2)engine.setHardwareScalingLevel(Math.min(2,engine.getHardwareScalingLevel()+.2));
       frameCount=0;performanceTick=0;
     }
+    // Changing hardware scaling resizes and clears the canvas backing buffer.
+    // Draw after adapting so this frame has content at the new size.
+    scene.render();
   });
 
   window.addEventListener('resize', () => engine.resize());
