@@ -1,12 +1,30 @@
-# Hometown Grand Prix — AI Race Governance System
+# Hometown Grand Prix
 
-A 3D street racing game built on **real OpenStreetMap roads** (Downtown San Jose / SJSU), governed
-by **live AI agents** that enforce traffic rules, guide the driver in real time, and pull in live
-traffic data — built for the **Agent Harness Hackathon** (WeMakeDevs, Aug 29 2026, San Francisco).
+Hometown Grand Prix is an experimental 3D driving game built around OpenStreetMap roads in downtown San Jose and the SJSU area. It explores driving and racing in familiar places, with traffic rules and other road users as part of the experience.
 
-> Started as a local driving-game MVP. Today's hackathon build adds an AI Race Steward, live
-> traffic scraping, free-roam driving on the entire real road network, and a judge-facing
-> multi-agent dashboard.
+## Why this project
+
+The goal is to let people drive or race with a friend through a recognizable local neighborhood while paying attention to lanes, speed limits and traffic. The longer-term vision includes more faithful buildings, signals and a virtual police response. This is a game experiment, not a real-world navigation or driver-training tool.
+
+For developers, the project is an example of connecting a map-derived road network to a browser-based driving simulation and exploring AI-assisted game interactions. It is a prototype, not a released library or evidence of established adoption.
+
+## Current state
+
+Main contains the original Agent Harness Hackathon prototype, which combined free driving, navigation, an AI Race Steward and a judge-facing dashboard.
+
+The [city prototype branch](https://github.com/karthikshetty-1629/hometown-grand-prix/tree/docs/qodo-evidence) contains newer work, including two-player room code, local traffic and police simulation, and an offline playtest path. It is work in progress and has not been merged into main. The latest start-position work is incomplete and untested.
+
+The scene is stylized and approximate. Buildings, road widths, lane markings, signals and traffic behavior are not guaranteed to match the real world. Multiplayer, collisions and route behavior need further testing.
+
+The [city playtest guide](https://github.com/karthikshetty-1629/hometown-grand-prix/blob/docs/qodo-evidence/docs/local-city-playtest.md) describes the newer branch and its limitations. Its offline mode uses cached data and disables live traffic refresh and Claude; the regular setup can use external services.
+
+## Next direction
+
+Improve the small San Jose slice incrementally: test two-player driving and starts, reduce visual and collision artifacts, and investigate better local road and building fidelity using data and assets with suitable rights. These are goals, not completed features.
+
+## Original hackathon notes
+
+The sections below describe the original hackathon build and its demo. The dashboard included manually driven agent demonstrations; they should not be read as four autonomous in-game agents.
 
 **[View the judge-facing project overview →](https://claude.ai/code/artifact/7102bfd3-09f8-4eba-bea9-e6439f710735)**
 — a one-page visual summary of the 4 agents, what's live, and how each prize track is targeted.
