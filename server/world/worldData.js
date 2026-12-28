@@ -5,6 +5,13 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 let cache;
 const CAR_CLASSES = new Set(['trunk','trunk_link','primary','primary_link','secondary','secondary_link','tertiary','tertiary_link','residential','living_street','unclassified']);
+function wayDirection({ oneway, junction }) {
+  if (oneway === '-1') return -1;
+  if (['yes', '1', 'true'].includes(oneway)) return 1;
+  if (['no', '0', 'false'].includes(oneway)) return 0;
+  return junction === 'roundabout' ? 1 : 0;
+}
+
 function isPedestrianAreaBoundary({ tags, nodes }) {
   // An area outline is not a walking centerline. Keep incomplete or
   // ambiguous ways on the existing linear path pipeline.
@@ -48,7 +55,7 @@ async function loadWorldData() {
         continue;
       }
       if(t.access==='private'||t.motor_vehicle==='no'||t.motorcar==='no'||t.area==='yes'||t.tunnel==='yes'||Number(t.layer)<0)continue;
-      const oneway=t.oneway==='-1'?-1:['yes','1','true'].includes(t.oneway)||t.junction==='roundabout'?1:0;
+      const oneway = wayDirection(t);
       for(let i=0;i<el.nodes.length-1;i++){
         const a=el.geometry[i],b=el.geometry[i+1];if(!inside(a)||!inside(b))continue;
         const from=String(el.nodes[i]),to=String(el.nodes[i+1]);

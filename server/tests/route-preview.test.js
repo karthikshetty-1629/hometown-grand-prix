@@ -33,6 +33,10 @@ test('cached preview and creation agree for the preset and both directions of th
     ['3678413972', '9273506333', 545, 1005094807],
     ['9273506333', '3678413972', 36, 1005094804],
     ['4908153793', '4908153796', 32, 848321825],
+    ['5519449564', '5519449557', 134, 595701749],
+    ['5519449557', '5519449564', 111, 595701749],
+    ['12530164454', '12530164478', 120, 1354031346],
+    ['12530164478', '12530164454', 120, 1354031346],
   ];
   for (const [startNodeId, endNodeId, length_m, expectedWay] of cases) {
     const pair = { startNodeId, endNodeId };

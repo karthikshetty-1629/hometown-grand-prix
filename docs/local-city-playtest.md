@@ -43,6 +43,8 @@ For a manual check, choose **Try Downtown → SJSU** and wait for **Route ready*
 
 Use the updated offline client and API together for this check. The preview follows the cached graph's approximate direction and access rules. It does not verify real-world driving legality or require a driver to stick to the suggested route.
 
+Explicit `oneway` values take precedence over the roundabout default. `yes`, `1`, and `true` follow OSM way order, `-1` reverses it, and `no`, `0`, and `false` allow both directions. A roundabout without a recognized override still defaults to forward only. An untagged circular junction keeps the two-way game fallback, with its real direction unknown. This fixes a latent precedence bug. The current snapshot has no roundabout with an explicit two-way override. Conditional directions and turn restrictions are unverified, and the graph does not infer restrictions from road shapes or lane arrows.
+
 In one read-only Chrome check, Downtown → SJSU showed **Route ready** and **1,468 m** along the updated path. Reset removed the line. The pair **37.333756, −121.890796** → **37.333270, −121.890297** showed a **631 m** detour. On South First, **37.328248, −121.884626** → **37.327954, −121.884413** showed no route and disabled **Start**. Reversing that pair showed **38 m** and **Route ready**. The nearby pair **37.327922, −121.884390** → **37.327954, −121.884413** showed the under-30 m error and disabled **Start**. No race or room was created. These observations cover the picker only. Real-world legality, race launch, and multiplayer remain unverified by this check.
 
 ## Starting positions and reset
