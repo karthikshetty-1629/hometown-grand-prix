@@ -1,48 +1,38 @@
-// POST /api/routes — turns a player-picked start/end point into a race: validates a real
-// route exists between them on the actual street graph (so "start" and "finish" are always
-// reachable), then saves just the start position/heading and the finish point. The player
-// drives the whole real road network (from GET /api/world/full) to get there by whatever
-// street they choose — there is no server-computed corridor to follow. A straight Dijkstra
-// distance is still computed, purely as a reference length for the "too close together"
-// sanity check and the length shown to the player.
+// Preview and creation validate the same suggested route on the directed
+// graph. Only creation saves a race chunk. Players can still use other streets.
 
 const express = require('express');
 const storage = require('../storage/localStorage');
-const { loadWorldData, haversineMeters } = require('../world/worldData');
+const { loadWorldData } = require('../world/worldData');
+const { planRoute } = require('../world/routePlanner');
 const { getFullMapPayload } = require('../world/fullMapBuilder');
 const { latlonToLocalMeters, roadWidthAndLanes, round2 } = require('../world/geo');
 
-const MIN_ROUTE_LENGTH_M = 30;
-
 function createRouter(refreshLiveTrafficInBackground) {
   const router = express.Router();
-  router.post('/', (req, res) => createRoute(req, res, refreshLiveTrafficInBackground));
+  router.post('/', (req, res, next) => createRoute(req, res, refreshLiveTrafficInBackground).catch(next));
+  router.get('/preview', previewRoute);
   return router;
+}
+
+async function previewRoute(req, res, next) {
+  try {
+    const { startNodeId, endNodeId } = req.query;
+    const plan = planRoute(await loadWorldData(), startNodeId, endNodeId);
+    res.set('Cache-Control', 'no-store');
+    if (plan.error) return res.status(400).json(plan);
+    res.json({ startNodeId, endNodeId, pathIds: plan.pathIds, length_m: Math.round(plan.lengthM) });
+  } catch (error) {
+    next(error);
+  }
 }
 
 async function createRoute(req, res, refreshLiveTrafficInBackground) {
   const { startNodeId, endNodeId } = req.body;
-  if (!startNodeId || !endNodeId) {
-    return res.status(400).json({ error: 'startNodeId and endNodeId are required' });
-  }
-  if (startNodeId === endNodeId) {
-    return res.status(400).json({ error: 'start and end must be different points' });
-  }
-
-  const { nodesById, adjacency, physicalAdjacency } = await loadWorldData();
-  if (!nodesById.has(startNodeId) || !nodesById.has(endNodeId)) {
-    return res.status(400).json({ error: 'unknown node id' });
-  }
-
-  const pathIds = shortestPath(adjacency, startNodeId, endNodeId);
-  if (!pathIds) {
-    return res.status(400).json({ error: 'no route exists on the road network between those two points' });
-  }
-
-  const lengthM = pathLengthMeters(nodesById, pathIds);
-  if (lengthM < MIN_ROUTE_LENGTH_M) {
-    return res.status(400).json({ error: 'that route is too short — pick points further apart' });
-  }
+  const graph = await loadWorldData();
+  const { nodesById, adjacency, physicalAdjacency } = graph;
+  const { pathIds, lengthM, error } = planRoute(graph, startNodeId, endNodeId);
+  if (error) return res.status(400).json({ error });
 
   const { origin } = await getFullMapPayload();
 
@@ -90,56 +80,6 @@ async function createRoute(req, res, refreshLiveTrafficInBackground) {
   refreshLiveTrafficInBackground?.();
 
   res.status(201).json({ chunk_id: chunkId, length_m: Math.round(lengthM) });
-}
-
-// Simple Dijkstra: fine for a one-off click, ~2k nodes runs well under a second without
-// needing a priority-queue dependency.
-function shortestPath(adjacency, startId, endId) {
-  const dist = new Map([[startId, 0]]);
-  const prev = new Map();
-  const visited = new Set();
-
-  for (;;) {
-    let currentId = null;
-    let currentDist = Infinity;
-    for (const [id, d] of dist) {
-      if (!visited.has(id) && d < currentDist) {
-        currentDist = d;
-        currentId = id;
-      }
-    }
-    if (currentId === null) return null; // exhausted every reachable node
-    if (currentId === endId) break;
-    visited.add(currentId);
-
-    for (const { to, distance } of adjacency.get(currentId) || []) {
-      if (visited.has(to)) continue;
-      const newDist = currentDist + distance;
-      if (newDist < (dist.get(to) ?? Infinity)) {
-        dist.set(to, newDist);
-        prev.set(to, currentId);
-      }
-    }
-  }
-
-  const path = [endId];
-  let cur = endId;
-  while (cur !== startId) {
-    cur = prev.get(cur);
-    if (cur === undefined) return null;
-    path.push(cur);
-  }
-  return path.reverse();
-}
-
-function pathLengthMeters(nodesById, pathIds) {
-  let total = 0;
-  for (let i = 0; i < pathIds.length - 1; i++) {
-    const a = nodesById.get(pathIds[i]);
-    const b = nodesById.get(pathIds[i + 1]);
-    total += haversineMeters(a.lat, a.lon, b.lat, b.lon);
-  }
-  return total;
 }
 
 function normalize(dx, dz) {

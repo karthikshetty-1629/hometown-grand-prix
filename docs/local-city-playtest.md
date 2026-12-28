@@ -35,6 +35,16 @@ To test locally, use the offline URL above or open two windows at `http://localh
 
 For a phone on the same Wi-Fi, open the computer's LAN address at port 5173. The web client uses that hostname at port 3001 for its API. `localhost` on a phone means the phone itself. Native Capacitor builds keep the existing server-address setup screen.
 
+## Checking a race route
+
+The gray map draws physical streets in both directions. The highlighted line and distance come from the same directed planner the server runs again when creating a race. A preview only checks the selected, ordered pair of snapped road nodes. It does not create a track or room or refresh traffic. While it is pending, unreachable, or shorter than 30 m, solo start and room hosting are unavailable. Changing or clearing a point removes the old preview. Joining an existing room and the free-drive fallback work as before.
+
+For a manual check, choose **Try Downtown → SJSU** and wait for **Route ready** and **1,468 m**. The preview should take the South Market branch allowed by the cached graph and continue via San Salvador. Reset or reselect a point while checking to confirm the old line disappears. Near South 11th and East William, the snapped pair **37.333663, −121.874413** → **37.333710, −121.874124** should preview about **545 m**. Reverse the clicks and check for about **36 m**. The map still snaps to cached nodes, so check the displayed coordinates. For a rejected direction, try South 1st from **37.328248, −121.884626** to **37.327996, −121.884443**. The reverse order should show about **32 m**.
+
+Use the updated offline client and API together for this check. The preview follows the cached graph's approximate direction and access rules. It does not verify real-world driving legality or require a driver to stick to the suggested route.
+
+In one read-only Chrome check, Downtown → SJSU showed **Route ready** and **1,468 m** along the updated path. Reset removed the line. The pair **37.333756, −121.890796** → **37.333270, −121.890297** showed a **631 m** detour. On South First, **37.328248, −121.884626** → **37.327954, −121.884413** showed no route and disabled **Start**. Reversing that pair showed **38 m** and **Route ready**. The nearby pair **37.327922, −121.884390** → **37.327954, −121.884413** showed the under-30 m error and disabled **Start**. No race or room was created. These observations cover the picker only. Real-world legality, race launch, and multiplayer remain unverified by this check.
+
 ## Starting positions and reset
 
 Point-to-point races can move a start away from a crosswalk or junction within the first 55 m of the directed route. Clearance uses the rendered stripes, an estimated junction buffer, road width, building footprints, and distance from the finish. The car stays on the same side of the road and moves inward if the road narrows. Free drive and already-clear starts keep their previous placement. If no clear candidate fits, the previous solo spawn or tandem grid may still be in a junction. A route with no usable grid asks for another start.

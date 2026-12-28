@@ -1,4 +1,5 @@
 import './dashboard.css';
+import { createRoutePreview } from './routePreview.js';
 export const driveSession = { mode: 'race', color: localStorage.getItem('hgp-color') || '#d5fc51', name: localStorage.getItem('hgp-name') || 'Local driver', room: null };
 const carArt = `<svg class="car-art" viewBox="0 0 260 140" aria-label="Sport coupe illustration"><defs><linearGradient id="paint" x2="0" y2="1"><stop stop-color="#e2fb9e"/><stop offset="1" stop-color="#718c38"/></linearGradient></defs><ellipse cx="133" cy="111" rx="104" ry="14" fill="#080c09"/><path d="M23 81 52 65 88 32 160 30 204 64 235 77 235 100 27 104Z" fill="url(#paint)"/><path d="m65 62 29-24 60-1 33 27Z" fill="#243830"/><path d="m122 37 4 26" stroke="#adc57a" stroke-width="5"/><path d="m24 82 210-3M90 69l-1 26M170 69l7 26" stroke="#536732" fill="none"/><path d="m205 77 28 3-2 9-24-1" fill="#f1fbd9"/><circle cx="66" cy="101" r="20" fill="#0a100c"/><circle cx="66" cy="101" r="11" fill="#8b978b"/><circle cx="193" cy="100" r="20" fill="#0a100c"/><circle cx="193" cy="100" r="11" fill="#8b978b"/></svg>`;
 export function dialog(title, body) {
@@ -24,22 +25,117 @@ async function init(base,c,resolve){
  let net;try{net=await api(base,'/api/world/roadnetwork')}catch(e){status.textContent='Could not load San Jose. Check that the API server is running, then reload.';status.classList.add('error');throw e}
  const nodes=net.nodes,byId=new Map(nodes.map(n=>[n.id,n])),adj=new Map();for(const [a,b]of net.edges){if(!adj.has(a))adj.set(a,[]);if(!adj.has(b))adj.set(b,[]);adj.get(a).push(b);adj.get(b).push(a)}
  const minLat=Math.min(...nodes.map(n=>n.lat)),maxLat=Math.max(...nodes.map(n=>n.lat)),minLon=Math.min(...nodes.map(n=>n.lon)),maxLon=Math.max(...nodes.map(n=>n.lon));
- let start=null,end=null,path=[],busy=false;
+ let start=null,end=null,path=[],busy=false,roomHostButton;
+ const preview = createRoutePreview(async pair => {
+   const route = await api(base, '/api/routes/preview?' + new URLSearchParams(pair));
+   if (!Array.isArray(route.pathIds) || route.pathIds.some(id => !byId.has(id))) {
+     throw new Error('Preview streets did not match this map. Reload and try again.');
+   }
+   return route;
+ }, render);
  function nearest(lat,lon){return nodes.reduce((best,n)=>(n.lat-lat)**2+(n.lon-lon)**2<(best.lat-lat)**2+(best.lon-lon)**2?n:best)}
  function project(n){const w=canvas.clientWidth,h=canvas.clientHeight,cos=Math.cos(minLat*Math.PI/180),scale=Math.min((w-60)/((maxLon-minLon)*cos),(h-50)/(maxLat-minLat));return [w/2+(n.lon-(minLon+maxLon)/2)*cos*scale,h/2-(n.lat-(minLat+maxLat)/2)*scale]}
- function route(){path=[];if(!start||!end)return;const seen=new Map([[start.id,null]]),queue=[start.id];for(let i=0;i<queue.length;i++){const a=queue[i];if(a===end.id)break;for(const b of adj.get(a)||[])if(!seen.has(b)){seen.set(b,a);queue.push(b)}}if(!seen.has(end.id))return;for(let n=end.id;n!==null;n=seen.get(n))path.unshift(byId.get(n))}
+ function updateSelection() {
+   void preview.select(start?.id, end?.id);
+ }
  function draw(){const w=canvas.clientWidth,h=canvas.clientHeight;canvas.width=w*devicePixelRatio;canvas.height=h*devicePixelRatio;ctx.scale(devicePixelRatio,devicePixelRatio);ctx.fillStyle='#151e19';ctx.fillRect(0,0,w,h);ctx.strokeStyle='#202c24';ctx.lineWidth=1;for(let x=0;x<w;x+=32){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke()}for(let y=0;y<h;y+=32){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
  ctx.lineWidth=2;ctx.strokeStyle='#39473a';ctx.beginPath();for(const[a,b]of net.edges){const p=project(byId.get(a)),v=project(byId.get(b));ctx.moveTo(...p);ctx.lineTo(...v)}ctx.stroke();
  if(path.length){ctx.strokeStyle='#d5fc51';ctx.lineWidth=3;ctx.shadowColor='#d5fc51';ctx.shadowBlur=9;ctx.beginPath();path.forEach((n,i)=>{const p=project(n);i?ctx.lineTo(...p):ctx.moveTo(...p)});ctx.stroke();ctx.shadowBlur=0}
  ctx.font='600 10px "DM Sans",sans-serif';ctx.fillStyle='#8a9a82';for(const[txt,lat,lon]of [['DOWNTOWN',37.335,-121.893],['SAN JOSE STATE',37.3352,-121.881],['SOFA DISTRICT',37.328,-121.887]]){const p=project({lat,lon});if(p[0]>0&&p[0]<w&&p[1]>20&&p[1]<h)ctx.fillText(txt,...p)}
  for(const[n,label,color]of [[start,'A','#d5fc51'],[end,'B','#edf5e1']])if(n){const[x,y]=project(n);ctx.fillStyle=color+'22';ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.fill();ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);ctx.fill();ctx.fillStyle='#162013';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(label,x,y+4);ctx.textAlign='left'}
  }
- function update(){route();draw();q('#start-label').textContent=start?`${start.lat.toFixed(4)}, ${start.lon.toFixed(4)}`:'Choose a starting point';q('#end-label').textContent=end?`${end.lat.toFixed(4)}, ${end.lon.toFixed(4)}`:driveSession.mode==='drive'?'Open exploration · no finish':'Choose your destination';q('#launch').disabled=busy||!start||(driveSession.mode==='race'&&(!end||!path.length));q('#launch span').textContent=driveSession.mode==='drive'?'Enter free drive':'Start race';q('#route-distance').textContent=path.length?`${(path.reduce((s,n,i)=>i?s+Math.hypot((n.lat-path[i-1].lat)*111320,(n.lon-path[i-1].lon)*88000):0,0)/1000).toFixed(1)} km`:'—';status.textContent=!start?'Tap a street to set your start, or try the SJSU route.':driveSession.mode==='drive'?'You’re ready. Explore the city at your own pace.':!end?'Choose a finish on the map.':'Route ready. Your city is waiting.';q('#map-caption').textContent=!start?'↗  Choose your starting point':!end&&driveSession.mode==='race'?'⚑  Now choose your finish line':'↗  Your streets. Your route.'}
+ function render() {
+   const state = preview.state;
+   const ready = preview.readyFor(start?.id, end?.id);
+   const race = driveSession.mode === 'race';
+   path = ready ? state.route.pathIds.map(id => byId.get(id)) : [];
+   draw();
+   q('#start-label').textContent = start ? `${start.lat.toFixed(6)}, ${start.lon.toFixed(6)}` : 'Choose a starting point';
+   q('#end-label').textContent = end ? `${end.lat.toFixed(6)}, ${end.lon.toFixed(6)}` : race ? 'Choose your destination' : 'Open exploration · no finish';
+   q('#launch').disabled = busy || !start || (race && !ready);
+   if (roomHostButton?.isConnected) roomHostButton.disabled = busy || !ready;
+   q('#launch span').textContent = race ? 'Start race' : 'Enter free drive';
+   q('#route-distance').textContent = ready ? `${state.route.length_m.toLocaleString()} m` : '—';
+   status.classList.toggle('error', !!end && state.status === 'error' && !busy);
+   status.textContent = busy ? 'Preparing the city…'
+     : !start ? 'Tap a street to set your start, or try the SJSU route.'
+     : !end ? (race ? 'Choose a finish on the map.' : 'You’re ready to explore.')
+     : state.status === 'pending' ? 'Checking the selected route…'
+     : state.status === 'error' ? state.message
+     : ready ? 'Route ready.' : 'Choose a finish on the map.';
+   q('#map-caption').textContent = !start ? '↗  Choose your starting point'
+     : !end && race ? '⚑  Now choose your finish line' : '↗  Your streets. Your route.';
+ }
  new ResizeObserver(draw).observe(canvas.parentElement);q('#map-meta').textContent='· real street network';
- canvas.onclick=e=>{const r=canvas.getBoundingClientRect();const point=nodes.reduce((best,n)=>{const p=project(n),b=project(best);return Math.hypot(p[0]-e.clientX+r.left,p[1]-e.clientY+r.top)<Math.hypot(b[0]-e.clientX+r.left,b[1]-e.clientY+r.top)?n:best});if(!start||end||driveSession.mode==='drive'){start=point;end=null}else if(point.id!==start.id)end=point;update()};
- q('#preset').onclick=()=>{start=nearest(37.3337,-121.8907);end=nearest(37.3347,-121.8815);update()};q('#reset').onclick=()=>{start=end=null;update()};for(const mode of ['drive','race'])q('#mode-'+mode).onclick=()=>{driveSession.mode=mode;q('#mode-drive').classList.toggle('active',mode==='drive');q('#mode-race').classList.toggle('active',mode==='race');update()};
- async function createRoute(){if(!start)throw new Error('Choose a start on the map first.');driveSession.hasDestination=!!end;let finish=end;if(!finish){const reachable=[start.id],seen=new Set(reachable);for(let i=0;i<reachable.length&&reachable.length<60;i++)for(const n of adj.get(reachable[i])||[])if(!seen.has(n)){seen.add(n);reachable.push(n)}finish=byId.get(reachable[reachable.length-1]);if(!finish)throw new Error('Choose a different starting street.')}return api(base,'/api/routes',{startNodeId:start.id,endNodeId:finish.id})}
- q('#launch').onclick=async()=>{busy=true;update();status.textContent='Preparing the city…';try{const d=await createRoute();resolve(d.chunk_id)}catch(e){busy=false;update();status.textContent=e.message;status.classList.add('error')}};
- const rooms=()=>{const d=dialog('Meet at the starting line.',`<p class="subtle">Choose a route before hosting. Share the room code with a friend using this same server. Two drivers per race.</p><button class="primary" id="host-room">Create race room ↗</button><label class="field-label" for="join-code">OR JOIN A FRIEND</label><input id="join-code" maxlength="6" placeholder="6-character room code"><button class="primary" id="join-room">Join room →</button><p class="subtle" id="room-status" aria-live="polite"></p>`);const msg=d.querySelector('#room-status');const enter=async(host)=>{try{msg.textContent='Connecting…';let data;if(host){if(!end)throw new Error('Choose a start and finish before creating a room.');const track=await createRoute();data=await api(base,'/api/rooms',{trackId:track.chunk_id,name:driveSession.name,color:driveSession.color})}else data=await api(base,`/api/rooms/${encodeURIComponent(d.querySelector('input').value.trim().toUpperCase())}/join`,{name:driveSession.name,color:driveSession.color});driveSession.room=data;driveSession.mode='race';d.remove();resolve(data.trackId)}catch(e){msg.textContent=e.message}};d.querySelector('#host-room').onclick=()=>enter(true);d.querySelector('#join-room').onclick=()=>enter(false)};
- q('#room-open').onclick=q('#friends-nav').onclick=rooms;update();
+ canvas.onclick=e=>{if(busy)return;const r=canvas.getBoundingClientRect();const point=nodes.reduce((best,n)=>{const p=project(n),b=project(best);return Math.hypot(p[0]-e.clientX+r.left,p[1]-e.clientY+r.top)<Math.hypot(b[0]-e.clientX+r.left,b[1]-e.clientY+r.top)?n:best});if(!start||end||driveSession.mode==='drive'){start=point;end=null}else if(point.id!==start.id)end=point;updateSelection()};
+ q('#preset').onclick=()=>{if(busy)return;start=nearest(37.3337,-121.8907);end=nearest(37.3347,-121.8815);updateSelection()};q('#reset').onclick=()=>{if(busy)return;start=end=null;updateSelection()};for(const mode of ['drive','race'])q('#mode-'+mode).onclick=()=>{if(busy)return;driveSession.mode=mode;q('#mode-drive').classList.toggle('active',mode==='drive');q('#mode-race').classList.toggle('active',mode==='race');updateSelection()};
+
+ const createTrack = pair => api(base, '/api/routes', pair);
+ async function createDrive() {
+   if (!start) throw new Error('Choose a start on the map first.');
+   let finish = end;
+   if (!finish) {
+     const reachable = [start.id], seen = new Set(reachable);
+     for (let i = 0; i < reachable.length && reachable.length < 60; i++) {
+       for (const n of adj.get(reachable[i]) || []) if (!seen.has(n)) {
+         seen.add(n);
+         reachable.push(n);
+       }
+     }
+     finish = byId.get(reachable[reachable.length - 1]);
+     if (!finish) throw new Error('Choose a different starting street.');
+   }
+   return createTrack({ startNodeId: start.id, endNodeId: finish.id });
+ }
+ q('#launch').onclick = async () => {
+   if (q('#launch').disabled) return;
+   busy = true;
+   render();
+   try {
+     const race = driveSession.mode === 'race';
+     const track = race ? await preview.launch(start?.id, end?.id, createTrack) : await createDrive();
+     driveSession.hasDestination = !!end;
+     resolve(track.chunk_id);
+   } catch (error) {
+     busy = false;
+     render();
+     status.textContent = error.message;
+     status.classList.add('error');
+   }
+ };
+ const rooms = () => {
+   if (busy) return;
+   const d=dialog('Meet at the starting line.',`<p class="subtle">Choose a route and wait for its preview to be ready before hosting. Share the room code with a friend using this same server. Two drivers per race.</p><button class="primary" id="host-room">Create race room ↗</button><label class="field-label" for="join-code">OR JOIN A FRIEND</label><input id="join-code" maxlength="6" placeholder="6-character room code"><button class="primary" id="join-room">Join room →</button><p class="subtle" id="room-status" aria-live="polite"></p>`);
+   const msg = d.querySelector('#room-status');
+   const joinButton = d.querySelector('#join-room');
+   roomHostButton = d.querySelector('#host-room');
+   render();
+   const enter = async host => {
+     if (busy || (host && !preview.readyFor(start?.id, end?.id))) return;
+     busy = true;
+     joinButton.disabled = true;
+     render();
+     msg.textContent = 'Connecting…';
+     const driver = { name: driveSession.name, color: driveSession.color };
+     try {
+       const data = host
+         ? await preview.launch(start?.id, end?.id, createTrack, trackId =>
+           api(base, '/api/rooms', { trackId, ...driver }))
+         : await api(base, `/api/rooms/${encodeURIComponent(d.querySelector('input').value.trim().toUpperCase())}/join`, driver);
+       driveSession.room = data;
+       driveSession.mode = 'race';
+       d.remove();
+       resolve(data.trackId);
+     } catch (error) {
+       busy = false;
+       joinButton.disabled = false;
+       render();
+       msg.textContent = error.message;
+     }
+   };
+   roomHostButton.onclick = () => enter(true);
+   joinButton.onclick = () => enter(false);
+ };
+ q('#room-open').onclick = q('#friends-nav').onclick = rooms;
+ render();
 }
