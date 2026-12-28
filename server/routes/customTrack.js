@@ -11,13 +11,16 @@ const storage = require('../storage/localStorage');
 const { loadWorldData, haversineMeters } = require('../world/worldData');
 const { getFullMapPayload } = require('../world/fullMapBuilder');
 const { latlonToLocalMeters, roadWidthAndLanes, round2 } = require('../world/geo');
-const { refreshLiveTrafficInBackground } = require('../liveTraffic');
-
-const router = express.Router();
 
 const MIN_ROUTE_LENGTH_M = 30;
 
-router.post('/', async (req, res) => {
+function createRouter(refreshLiveTrafficInBackground) {
+  const router = express.Router();
+  router.post('/', (req, res) => createRoute(req, res, refreshLiveTrafficInBackground));
+  return router;
+}
+
+async function createRoute(req, res, refreshLiveTrafficInBackground) {
   const { startNodeId, endNodeId } = req.body;
   if (!startNodeId || !endNodeId) {
     return res.status(400).json({ error: 'startNodeId and endNodeId are required' });
@@ -84,10 +87,10 @@ router.post('/', async (req, res) => {
   // starting a race should never stall on it. This race gets whatever traffic data is
   // already cached; the refresh kicked off here is for the drive that's about to happen and
   // the next one after it.
-  refreshLiveTrafficInBackground();
+  refreshLiveTrafficInBackground?.();
 
   res.status(201).json({ chunk_id: chunkId, length_m: Math.round(lengthM) });
-});
+}
 
 // Simple Dijkstra: fine for a one-off click, ~2k nodes runs well under a second without
 // needing a priority-queue dependency.
@@ -144,4 +147,4 @@ function normalize(dx, dz) {
   return { x: dx / len, z: dz / len };
 }
 
-module.exports = router;
+module.exports = createRouter;

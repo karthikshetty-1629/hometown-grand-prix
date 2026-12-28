@@ -7,6 +7,7 @@ import { RunRecorder } from './runRecorder.js';
 import { GhostPlayer } from './ghostPlayer.js';
 import { CitySimulation } from './citySimulation.js';
 import { Multiplayer } from './multiplayer.js';
+import { chooseStartingGrid, startingPose } from './startingGrid.js';
 import { driveSession } from './routePicker.js';
 import { showRoutePicker } from './routePicker.js';
 import { getApiBaseUrl, needsServerSetup } from './config.js';
@@ -77,7 +78,9 @@ async function main() {
   await buildScene(scene, chunk, loadingStage);
   statusEl.textContent = driveSession.mode === 'drive' ? 'SAN JOSE · FREE DRIVE' : 'SAN JOSE · RACE TO YOUR FINISH';
 
-  const car = new CarController(scene, canvas, chunk.start, chunk.buildings, chunk.streetSpace);
+  const grid = driveSession.room ? chooseStartingGrid(chunk, chunk.streetSpace) : null;
+  const spawn = startingPose(chunk, driveSession.room, chunk.streetSpace, driveSession.mode, grid);
+  const car = new CarController(scene, canvas, spawn, chunk.buildings, chunk.streetSpace);
   const shadows = new ShadowGenerator(512, sunLight);
   shadows.usePercentageCloserFiltering = true;
   shadows.blurKernel = 16;
@@ -95,8 +98,8 @@ async function main() {
   const recorder = new RunRecorder(API_BASE_URL, trackId);
   const ghost = new GhostPlayer(scene);
   if (driveSession.mode === 'race' && !driveSession.room) await ghost.loadGhost(API_BASE_URL, trackId);
-  const simulation = new CitySimulation(scene, chunk, car, recorder);
   const multiplayer = new Multiplayer(API_BASE_URL, scene);
+  const simulation = new CitySimulation(scene, chunk, car, recorder, spawn, grid ?? [spawn], () => multiplayer.racerPoses());
 
   const audio = new AudioManager();
   const resumeAudioOnce = () => {
@@ -119,6 +122,7 @@ async function main() {
   await loadingStage(95,'Warming up the engine…');
   await scene.whenReadyAsync();
   loading.hidden=true;
+  if (driveSession.room) multiplayer.connect(car.update(0));
   let hudTick=0, performanceTick=0, frameCount=0;
   engine.runRenderLoop(() => {
     const deltaSeconds = Math.min(engine.getDeltaTime() / 1000, .1);
@@ -150,7 +154,7 @@ async function main() {
         lastCollisionSoundAt = recorder.elapsed;
       }
 
-      simulation.update(deltaSeconds, carState, nearestRoad);
+      simulation.update(deltaSeconds, carState, nearestRoad, multiplayer.racerPoses());
       const crossedCheckpoint = driveSession.mode === 'race' && !simulation.rules.wanted && checkCheckpointProgress(carState, chunk.checkpoints, raceState);
       if (crossedCheckpoint) audio.playCheckpoint();
       ghost.update(recorder.elapsed);

@@ -1,4 +1,5 @@
 const {loadWorldData}=require('./worldData');
+const {laneMarkingMetadata}=require('./laneMarkingMetadata');
 const {latlonToLocalMeters,roadWidthAndLanes,estimateSpeedLimitKmh,projectBuilding,projectFootpath,round2}=require('./geo');
 let cachedPayload;
 function speedValue(value){const n=parseFloat(value);if(!Number.isFinite(n)||n<=0)return null;return Math.round(n*(String(value).includes('mph')?1.609344:1));}
@@ -13,6 +14,7 @@ async function getFullMapPayload(){
   const explicitWidth=parseFloat(e.width);const width=Number.isFinite(explicitWidth)&&explicitWidth>=3&&explicitWidth<=35?explicitWidth:spec.width;
   const speed=speedValue(e.maxspeed);
   roadSegments.push({id:roadSegments.length,osm_id:e.osm_id,from,to:e.to,a:project(a),b:project(b),name:e.name||null,highway:e.highway,width_m:width,lanes:spec.lanes,draw_markings:spec.drawMarkings,
+    ...laneMarkingMetadata(e),
     oneway:e.oneway,travel:e.travel,speed_limit_kmh:speed||estimateSpeedLimitKmh(e.highway),speed_source:speed?'osm':'estimated',width_source:Number.isFinite(explicitWidth)?'osm':'estimated',mid_lat:(a.lat+b.lat)/2,mid_lon:(a.lon+b.lon)/2});
  }
  const intersections=[];

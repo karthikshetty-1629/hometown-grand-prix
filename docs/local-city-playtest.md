@@ -1,5 +1,22 @@
 # City driving playtest
 
+## Offline playtest on one computer
+
+With the existing client and server dependencies and cached San Jose data, run from the repository root:
+
+```sh
+npm run build:offline --prefix client
+node server/index.js --offline
+```
+
+Open `http://127.0.0.1:3173` in two windows. Choose **Try Downtown → SJSU**, host via **Challenge a friend**, then enter the code using **Join room** in the second window. This mode uses one loopback listener for both the client and API. The build and server skip dotenv. The browser uses the page origin even if a different API address was previously saved. The build uses fallback fonts and a same-origin resource policy. Attribution links are intentional external destinations, so leave them unopened during an offline playtest.
+
+The mode uses cached map data and the existing local traffic and police simulation. Live traffic refresh and Claude are disabled. Rooms reset on server restart, and creating a route writes a local chunk as usual. Both players must use the same computer. Stop the server with Ctrl-C. The regular startup and client build retain their defaults.
+
+With the offline server running, run `node --test server/tests/offline-smoke.test.js` to check the page, disabled endpoints, cached preset route, and two-player sync. It creates a local test route and room.
+
+Offline rebuilds keep older hashed bundles in `client/dist-offline/assets` so open pages can finish lazy imports. Reload both windows after a successful build to load the latest client. Avoid opening a new page while a build is writing files. Generated bundles accumulate in that directory. Clean the generated output only after closing playtest windows and then rebuild before opening them again.
+
 Open http://localhost:5173 with the API server on port 3001.
 
 - Choose **Try Downtown → SJSU**, or choose two map points, then **Start race**.
@@ -14,23 +31,41 @@ Open http://localhost:5173 with the API server on port 3001.
 
 Select a race route, choose **Challenge a friend**, then **Create race room**. The game shows a six-character room code. A second browser/device on the same API server can use **Join room**. Both players load the same track and get a five-second countdown. Opponent position and paint are synchronized; results compare elapsed time including penalties. Rooms are in memory and disappear when the API server restarts.
 
+To test locally, use the offline URL above or open two windows at `http://localhost:5173` with the regular dev setup. Put both windows side by side to watch remote motion. Room polling runs independently of rendering, with a slower target interval when hidden and an immediate sync on visibility changes when no request is pending. Chrome can still throttle or freeze hidden pages, including windows in other full-screen spaces. **Waiting for your friend’s updates…** means the server last heard from the other player more than eight seconds ago. The room keeps its scheduled start through a visibility change. Hidden pages may miss the displayed countdown and skip simulation frames, so use visible windows for meaningful timing comparisons. The two cars start at the same position, and using different garage paint makes them easier to distinguish once one moves.
+
 For a phone on the same Wi-Fi, open the computer's LAN address at port 5173. The web client uses that hostname at port 3001 for its API. `localhost` on a phone means the phone itself. Native Capacitor builds keep the existing server-address setup screen.
 
 ## Scope and limitations
 
+Friend races use a tandem grid on the first 25 m of the directed route. Each pose keeps the route's existing approximate lateral offset and is checked against the drivable surface and building footprints. The guest starts ahead of the host by at least 5.5 m. Both get the same countdown and penalties, so swap hosting for a rematch if that head start matters. A short, tight, or blocked start can fail to load the room. Return to the city and pick another street. Reset returns each player to their own slot with the usual five-second penalty, even if another car has since moved there. Reloading still requires a fresh room once a race is full or has started. Solo races and free drive keep their original starts.
+
+The driving view uses the locally bundled original Concept GT for players and ghosts. Its tires align with the flat road surface. Ambient traffic uses lighter procedural cars. Rendered footpaths and pedestrian routes share clipping based on the full path width, with space for curbs, so some paths stop or disappear where cached geometry leaves too little clearance. Cached building footprints and road centerlines can still conflict. Remote-car interpolation, traffic turns, collisions, and the flat terrain can still produce visual intersections. Road widths, curb placement, facade appearance, and terrain elevation remain approximations.
+
+Closed OSM ways explicitly tagged `highway=pedestrian` and `area=yes` stay in the cached map but are excluded from the linear footpath feed. The game no longer traces plaza perimeters as raised sidewalk strips or sends pedestrians around those outlines. Separately mapped sidewalks remain available for rendering and walking, and missing or ambiguous area tags keep the existing path behavior. Plaza interiors do not yet get a paved surface or pedestrian routing from the area polygon, and genuine linear paths can still overlap at shared edges or junctions.
+
+The hood, roof, and painted panels use the driver's garage color. If both room members submit the same color, the guest gets a contrasting paint for that race. This can happen when two windows share browser storage. The local replay ghost is translucent blue.
+
+Ambient traffic checks approximate car-sized rectangles for the local racer and the latest displayed remote pose. It stops before a blocked move and relocates a car that is already intersecting a racer to a clear spawn farther away. Each browser still simulates its own ambient cars, so their positions can differ between windows. Network delay, player motion between frames, and the period before the countdown ends can still produce brief overlaps. The checks cover ambient traffic and racers. Ghosts remain non-interactive, and police and ambulance behavior is unchanged.
+
+The traffic checks are bounded by the number of ambient cars and racers. Painted panels share one material per vehicle, and unpainted materials are reused across vehicles. Two windows still render separate city scenes with detailed cars. These changes leave the mesh count intact, and no two-window frame-rate improvement has been measured.
+
+If a traffic car has no clear respawn edge, it stays hidden and retries after two seconds of local simulation time. At most one hidden car retries per simulation update, using the current racer positions and the same building clearance. It can remain hidden until an eligible edge opens up. Traffic relocation can still look abrupt, and retries pause when the local simulation stops.
+
 This is a local playable prototype. San Jose is the only installed city. Worldwide neighborhood search/download, authentication, cloud matchmaking, authoritative multiplayer/anti-cheat, full right-of-way and player red-light enforcement, crash damage, and production iOS/Android signing are not implemented. Police/emergency vehicles follow the directed road graph; their dispatch and driving behavior remain simplified. Pedestrians populate the vicinity of the starting area. Signals are visual and estimated road-class limits are not authoritative traffic-law data.
 
-The player and traffic cars use the licensed CarConcept asset; responders, pedestrians, and building details are procedural. Facade detail is added within 800 m of the start for performance; these are not photorealistic replicas. Real map geometry comes from the existing OpenStreetMap dataset. Native device performance and app-store builds need dedicated testing.
+Player cars use the licensed CarConcept asset. Traffic, responders, pedestrians, and building details use procedural meshes. Facade detail is added within 800 m of the start. The city uses existing OpenStreetMap-derived geometry with simplified rendering. Native device performance and app-store builds need dedicated testing.
 
 ## Validation
 
 `npm run build --prefix client`
 
-`node --test client/tests/trafficRules.test.js`
+`node --test client/tests/*.test.js`
 
 API smoke checks cover route creation, room membership/capacity, state synchronization, and synchronized start. Browser checks cover the dashboard, route launch, and 390 px mobile layout.
 
 ## Map-grounded rendering update
+
+Lane paint honors an explicit OSM `lane_markings=no`. Missing marking tags keep the existing road-class and equal-spacing approximation, including the old center-divider rule when there is no directional split to interpret. Where positive forward/backward counts add up to the tagged total, the divider marks the boundary between the opposing groups. The counts are translated from OSM way order into the rendered segment order. One-way streets have no opposing divider. Shared center lanes, incomplete or inconsistent counts, and ambiguous direction suppress lane stripes on the affected segment. Junction clearance still applies. Stripe spacing, widths, colors, and dashed or solid styles remain rendering approximations. No turn arrows are generated from the lane tags.
 
 The October 4 rendering revision replaces inferred signal-at-every-junction placement with a cached Overpass snapshot: 8,519 elements, including 329 traffic-signal nodes, 1,778 crossing nodes, 338 tree nodes, and road/footway geometry. The runtime uses 4,850 in-bounds road segments, including 1,514 one-way segments and 1,703 with tagged speed limits. It preserves directed routing and renders speed in mph, marking heuristic limits `est.`.
 

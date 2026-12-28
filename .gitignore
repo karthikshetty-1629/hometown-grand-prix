@@ -28,3 +28,4 @@ server/storage-data/live/*
 
 # Build output
 client/dist/
+client/dist-offline/

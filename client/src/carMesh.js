@@ -16,7 +16,7 @@ const WHEEL_POSITIONS = [
 ];
 
 export function createCarMesh(scene, { name = 'car', bodyColor = new Color3(0.9, 0.15, 0.15), alpha = 1 } = {}) {
-  if (!name.startsWith('police') && !name.startsWith('ambulance')) {
+  if (!/^(traffic-|police|ambulance)/.test(name)) {
     const detailed = createDetailedVehicle(scene, { name, bodyColor, alpha });
     if (detailed) return detailed;
   }

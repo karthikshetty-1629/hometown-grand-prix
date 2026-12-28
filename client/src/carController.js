@@ -1,5 +1,6 @@
 import { constrainToRoad } from './roadBoundary.js';
 import { driveSession } from './routePicker.js';
+import { roomPaint } from './roomPaint.js';
 import { Color3, Vector3 } from '@babylonjs/core';
 import { createCarMesh } from './carMesh.js';
 import { CameraRig } from './cameraRig.js';
@@ -61,7 +62,9 @@ export class CarController {
   }
 
   _createCarMesh() {
-    return createCarMesh(this.scene, { name: 'car', bodyColor: Color3.FromHexString(driveSession.color) });
+    const room = driveSession.room;
+    const color = room ? roomPaint(room.players, room.playerId) : driveSession.color;
+    return createCarMesh(this.scene, { name: 'car', bodyColor: Color3.FromHexString(color) });
   }
 
   // Returns { x, z, rot } for the current frame — used by runRecorder.

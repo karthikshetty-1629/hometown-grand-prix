@@ -1,4 +1,5 @@
 // One clearance model for roads, sidewalks, poles, trees, and pedestrians.
+import { CURB_WIDTH, FOOTPATH_WIDTH } from './sceneDimensions.js';
 export function closestPoint(p,a,b){const dx=b.x-a.x,dz=b.z-a.z,l2=dx*dx+dz*dz;const t=l2?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/l2)):0;return{x:a.x+dx*t,z:a.z+dz*t,t,distance:Math.hypot(p.x-a.x-dx*t,p.z-a.z-dz*t)}}
 export function insidePolygon(p,points){let inside=false;for(let i=0,j=points.length-1;i<points.length;j=i++){const a=points[i],b=points[j];if((a.z>p.z)!==(b.z>p.z)&&p.x<(b.x-a.x)*(p.z-a.z)/(b.z-a.z)+a.x)inside=!inside}return inside}
 export class StreetSpace {
@@ -13,7 +14,42 @@ export class StreetSpace {
  clear(p,radius=.4){return !this.onRoad(p,radius)&&!this.inBuilding(p,radius)}
  nearest(p){let best;for(const s of this.nearby(p)){const hit=closestPoint(p,s.a,s.b);if(!best||hit.distance<best.distance)best={...hit,segment:s}}return best}
 }
-export function safeWalkways(chunk,space){const runs=[];for(const points of chunk.footpaths){let run=[];const flush=()=>{if(run.reduce((sum,p,i)=>sum+(i?Math.hypot(p.x-run[i-1].x,p.z-run[i-1].z):0),0)>=8)runs.push(run.filter((p,i)=>{if(i===0||i===run.length-1)return true;const a=run[i-1],b=run[i+1];return Math.abs((p.x-a.x)*(b.z-p.z)-(p.z-a.z)*(b.x-p.x))>.001}));run=[]};for(let i=0;i<points.length-1;i++){const a=points[i],b=points[i+1],len=Math.hypot(b.x-a.x,b.z-a.z),n=Math.max(1,Math.ceil(len/1.5));for(let j=0;j<=n;j++){const p={x:a.x+(b.x-a.x)*j/n,z:a.z+(b.z-a.z)*j/n};if(space.clear(p,.9))run.push(p);else flush()}}flush()}return runs}
+export function safeWalkways(chunk, space) {
+  const runs = [];
+  for (const points of chunk.footpaths) {
+    let run = [], length = 0;
+    const flush = () => {
+      if (length >= 8) runs.push(run);
+      run = [];
+      length = 0;
+    };
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      const span = Math.hypot(b.x - a.x, b.z - a.z);
+      if (!span) continue;
+      const samples = Math.ceil(span / .5);
+      const point = t => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+      // Enclose each short strip in a disk, including half the curb and a small gap.
+      const radius = Math.hypot(FOOTPATH_WIDTH / 2 + CURB_WIDTH / 2 + .02, span / samples / 2);
+      let extending = false;
+      for (let j = 0; j < samples; j++) {
+        if (!space.clear(point((j + .5) / samples), radius)) {
+          flush();
+          extending = false;
+          continue;
+        }
+        if (!run.length) run.push(point(j / samples));
+        const end = point((j + 1) / samples);
+        if (extending) run[run.length - 1] = end;
+        else run.push(end);
+        extending = true;
+        length += span / samples;
+      }
+    }
+    flush();
+  }
+  return runs;
+}
 export function placeCurbFeature(feature,space){const near=space.nearest(feature);if(!near||near.distance>18)return null;const s=near.segment,dx=s.b.x-s.a.x,dz=s.b.z-s.a.z,len=Math.hypot(dx,dz);if(len<.1)return null;const dir={x:dx/len,z:dz/len};
  for(const along of [0,-3,3,-6,6,-10,10])for(const side of [1,-1]){const p={x:near.x+dir.x*along+dir.z*side*(s.width_m/2+1.2),z:near.z+dir.z*along-dir.x*side*(s.width_m/2+1.2)};if(space.clear(p,.6))return{...p,dirX:dir.x*side,dirZ:dir.z*side,road:s,control:{x:near.x,z:near.z}}}return null}
 

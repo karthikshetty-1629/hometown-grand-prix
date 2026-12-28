@@ -12,6 +12,7 @@
 import { Capacitor } from '@capacitor/core';
 
 const STORAGE_KEY = 'apiBaseUrl';
+const OFFLINE = typeof __OFFLINE_PLAYTEST__ !== 'undefined' && __OFFLINE_PLAYTEST__;
 const BUILD_TIME_URL = import.meta.env.VITE_API_BASE_URL || '';
 const DEFAULT_WEB_URL = `${window.location.protocol}//${window.location.hostname}:3001`;
 
@@ -20,6 +21,7 @@ export function isNativeApp() {
 }
 
 export function getApiBaseUrl() {
+  if (OFFLINE) return window.location.origin;
   const stored = localStorage.getItem(STORAGE_KEY);
   if (stored) return stored;
   if (BUILD_TIME_URL) return BUILD_TIME_URL;

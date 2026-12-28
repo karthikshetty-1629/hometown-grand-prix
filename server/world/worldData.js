@@ -5,6 +5,14 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 let cache;
 const CAR_CLASSES = new Set(['trunk','trunk_link','primary','primary_link','secondary','secondary_link','tertiary','tertiary_link','residential','living_street','unclassified']);
+function isPedestrianAreaBoundary({ tags, nodes }) {
+  // An area outline is not a walking centerline. Keep incomplete or
+  // ambiguous ways on the existing linear path pipeline.
+  return tags?.highway === 'pedestrian' && tags.area === 'yes'
+    && Array.isArray(nodes) && nodes.length >= 4 && nodes[0] != null
+    && nodes[0] === nodes[nodes.length - 1]
+    && new Set(nodes.slice(0, -1)).size >= 3;
+}
 async function loadWorldData() {
   if (cache) return cache;
   const [roadBytes, buildingBytes, pathBytes] = await Promise.all([
@@ -17,11 +25,13 @@ async function loadWorldData() {
   const add = (map, from, to, meta) => {
     const a=nodesById.get(from), b=nodesById.get(to);
     if (!map.has(from)) map.set(from,[]);
-    if (!map.get(from).some(e=>e.to===to)) map.get(from).push({to,distance:haversineMeters(a.lat,a.lon,b.lat,b.lon),...meta});
+    const existing = map.get(from).find(e => e.to === to);
+    if (!existing) map.get(from).push({to,distance:haversineMeters(a.lat,a.lon,b.lat,b.lon),...meta});
+    else if (map === physicalAdjacency && existing.osm_id !== meta.osm_id) existing.ambiguousWay = true;
   };
   const addLink = (from,to,meta,oneway=0) => {
-    add(physicalAdjacency,from,to,{...meta,travel:oneway===-1?-1:1,oneway:oneway!==0});
-    add(physicalAdjacency,to,from,{...meta,travel:oneway===-1?1:-1,oneway:oneway!==0});
+    add(physicalAdjacency,from,to,{...meta,wayForward:true,travel:oneway===-1?-1:1,oneway:oneway!==0});
+    add(physicalAdjacency,to,from,{...meta,wayForward:false,travel:oneway===-1?1:-1,oneway:oneway!==0});
     if(oneway!==-1)add(adjacency,from,to,meta);
     if(oneway!==1)add(adjacency,to,from,meta);
   };
@@ -34,7 +44,7 @@ async function loadWorldData() {
       if(el.type==='node'){features.push(el);continue;}
       if(!el.geometry)continue;
       if(!CAR_CLASSES.has(t.highway)){
-        if(t.footway!=='crossing'&&!t.crossing&&el.geometry.every(inside))footpaths.push({points:el.geometry});
+        if(t.footway!=='crossing'&&!t.crossing&&!isPedestrianAreaBoundary(el)&&el.geometry.every(inside))footpaths.push({points:el.geometry});
         continue;
       }
       if(t.access==='private'||t.motor_vehicle==='no'||t.motorcar==='no'||t.area==='yes'||t.tunnel==='yes'||Number(t.layer)<0)continue;
@@ -56,4 +66,4 @@ async function loadWorldData() {
   return cache;
 }
 function haversineMeters(lat1,lon1,lat2,lon2){const r=Math.PI/180;const a=Math.sin((lat2-lat1)*r/2)**2+Math.cos(lat1*r)*Math.cos(lat2*r)*Math.sin((lon2-lon1)*r/2)**2;return 6371000*2*Math.asin(Math.sqrt(a));}
-module.exports={loadWorldData,haversineMeters};
+module.exports={loadWorldData,haversineMeters,isPedestrianAreaBoundary};

@@ -5,6 +5,9 @@ import {placeTrees} from './treeAssets.js';
 import {buildIntersectionProps} from './roadProps.js';
 import {StreetSpace,safeWalkways} from './streetGeometry.js';
 import {driveSession} from './routePicker.js';
+import { laneMarkingLayout } from './laneMarkings.js';
+import { mappedCrosswalks, crosswalkStripes } from './crosswalks.js';
+import { CURB_WIDTH, FOOTPATH_WIDTH, ROAD_SURFACE_Y } from './sceneDimensions.js';
 function material(scene,name,hex){const m=new StandardMaterial(name,scene);m.diffuseColor=Color3.FromHexString(hex);m.specularColor=Color3.Black();return m}
 function merge(meshes,mat){
  const tiles=new Map();
@@ -13,7 +16,7 @@ function merge(meshes,mat){
  for(const group of tiles.values()){const m=Mesh.MergeMeshes(group,true,true,undefined,false,false);if(!m)continue;if(mat)m.material=mat;m.isPickable=false;m.freezeWorldMatrix();m.receiveShadows=true;first ||= m}
  return first;
 }
-function strip(scene,name,a,b,width,height=.02){const dx=b.x-a.x,dz=b.z-a.z;const mesh=MeshBuilder.CreateBox(name,{width,height,depth:Math.hypot(dx,dz)+.03},scene);mesh.position.set((a.x+b.x)/2,height/2,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(dx,dz);return mesh}
+function strip(scene,name,a,b,width,height=ROAD_SURFACE_Y,overlap=.03){const dx=b.x-a.x,dz=b.z-a.z;const mesh=MeshBuilder.CreateBox(name,{width,height,depth:Math.hypot(dx,dz)+overlap},scene);mesh.position.set((a.x+b.x)/2,height/2,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(dx,dz);return mesh}
 export async function buildScene(scene,chunk,progress=async()=>{}){
  await progress(40,"Laying out your streets…");
  const space=new StreetSpace(chunk),walkways=safeWalkways(chunk,space);chunk.walkways=walkways;chunk.streetSpace=space;
@@ -21,7 +24,7 @@ export async function buildScene(scene,chunk,progress=async()=>{}){
  const roadMat=material(scene,'asphalt','#454a4b'),sideMat=material(scene,'concrete','#b9b6aa');
  const roads=[],joints=new Map();
  for(const s of chunk.road_segments){roads.push(strip(scene,'road',s.a,s.b,s.width_m));for(const p of[s.a,s.b]){const key=`${p.x},${p.z}`;if(!joints.has(key)||joints.get(key).width<s.width_m)joints.set(key,{...p,width:s.width_m})}}
- for(const p of joints.values()){const disc=MeshBuilder.CreateCylinder('road-joint',{diameter:p.width,height:.02,tessellation:12},scene);disc.position.set(p.x,.01,p.z);roads.push(disc)}
+ for(const p of joints.values()){const disc=MeshBuilder.CreateCylinder('road-joint',{diameter:p.width,height:ROAD_SURFACE_Y,tessellation:12},scene);disc.position.set(p.x,ROAD_SURFACE_Y/2,p.z);roads.push(disc)}
  const road=merge(roads,roadMat);road.receiveShadows=true;
  await progress(52,'Building sidewalks and protective curbs…');
  const curbTiles=new Map(),curbMat=material(scene,'curb-stone','#ded9ca');
@@ -30,12 +33,12 @@ export async function buildScene(scene,chunk,progress=async()=>{}){
   const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<.01)continue;
   const x=(a.x+b.x)/2,z=(a.z+b.z)/2,key=`${Math.floor(x/160)},${Math.floor(z/160)}`;
   if(!curbTiles.has(key))curbTiles.set(key,{positions:[],normals:[],indices:[]});const data=curbTiles.get(key),offset=data.positions.length/3;
-  for(let i=0;i<boxData.positions.length;i+=3){const px=boxData.positions[i]*.24,pz=boxData.positions[i+2]*len;data.positions.push(x+px*dz/len+pz*dx/len,.12+boxData.positions[i+1]*.24,z-px*dx/len+pz*dz/len);const nx=boxData.normals[i],nz=boxData.normals[i+2];data.normals.push(nx*dz/len+nz*dx/len,boxData.normals[i+1],-nx*dx/len+nz*dz/len)}
+  for(let i=0;i<boxData.positions.length;i+=3){const px=boxData.positions[i]*CURB_WIDTH,pz=boxData.positions[i+2]*len;data.positions.push(x+px*dz/len+pz*dx/len,.12+boxData.positions[i+1]*.24,z-px*dx/len+pz*dz/len);const nx=boxData.normals[i],nz=boxData.normals[i+2];data.normals.push(nx*dz/len+nz*dx/len,boxData.normals[i+1],-nx*dx/len+nz*dz/len)}
   for(const index of boxData.indices)data.indices.push(index+offset);
  }
  for(const data of curbTiles.values()){const mesh=new Mesh('protective-curbs',scene),vertices=new VertexData();Object.assign(vertices,data);vertices.applyToMesh(mesh);mesh.material=curbMat;mesh.freezeWorldMatrix();mesh.isPickable=false}
  const sidewalkParts=[];
- for(const points of walkways)for(let i=1;i<points.length;i++){if(Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z)<.1)continue;sidewalkParts.push(strip(scene,'safe-sidewalk',points[i-1],points[i],1.6,.13))}
+ for(const points of walkways)for(let i=1;i<points.length;i++){if(Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z)<.1)continue;sidewalkParts.push(strip(scene,'safe-sidewalk',points[i-1],points[i],FOOTPATH_WIDTH,.13,0))}
  const sidewalk=merge(sidewalkParts,sideMat);if(sidewalk)sidewalk.receiveShadows=true;
  const paintWhite=material(scene,'road-paint-white','#d7d8cd'),paintYellow=material(scene,'road-paint-yellow','#d8b960');
  const white=[],yellow=[];
@@ -43,18 +46,18 @@ export async function buildScene(scene,chunk,progress=async()=>{}){
  const cells=new Map();for(const j of chunk.intersections){const key=`${Math.floor(j.x/30)},${Math.floor(j.z/30)}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(j)}
  const atJunction=p=>{for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++)for(const j of cells.get(`${Math.floor(p.x/30)+x},${Math.floor(p.z/30)+z}`)||[])if(Math.hypot(j.x-p.x,j.z-p.z)<j.width_m/2+4)return true;return false};
  for(const s of chunk.road_segments){if(!s.draw_markings||s.lanes<2)continue;const dx=s.b.x-s.a.x,dz=s.b.z-s.a.z,len=Math.hypot(dx,dz);if(len<2)continue;const ux=dx/len,uz=dz/len;
-  for(let k=1;k<s.lanes;k++){const offset=-s.width_m/2+k*s.width_m/s.lanes;const center=!s.oneway&&Math.abs(offset)<.2;
+  for(const {offset,opposing:center} of laneMarkingLayout(s)){
    for(let t=1;t<len-1;t+=center?3:6){const depth=Math.min(center?3:2.5,len-t);const p={x:s.a.x+ux*(t+depth/2)+uz*offset,z:s.a.z+uz*(t+depth/2)-ux*offset};if(atJunction(p))continue;
     for(const shift of center?[-.12,.12]:[0]){const mesh=MeshBuilder.CreateBox('lane-paint',{width:.1,height:.008,depth},scene);mesh.position.set(p.x+uz*shift,.028,p.z-ux*shift);mesh.rotation.y=Math.atan2(ux,uz);(center?yellow:white).push(mesh)}
    }
   }
  }
- const crossings=[];
- for(const f of chunk.map_features||[]){if(f.kind!=='crossing'||['no','unmarked'].includes(f.tags.crossing)||f.tags['crossing:markings']==='no')continue;
-  if(Math.hypot(f.x-chunk.start.x,f.z-chunk.start.z)>900)continue;
-  const hit=space.nearest(f);if(!hit||hit.distance>3||crossings.some(c=>Math.hypot(c.x-hit.x,c.z-hit.z)<5))continue;
-  crossings.push(hit);const s=hit.segment,dx=s.b.x-s.a.x,dz=s.b.z-s.a.z,len=Math.hypot(dx,dz)||1;
-  for(let o=-s.width_m/2+.5;o<s.width_m/2-.3;o+=1.1){const stripe=MeshBuilder.CreateBox('mapped-crosswalk',{width:.5,height:.009,depth:2.4},scene);stripe.position.set(hit.x+dz/len*o,.032,hit.z-dx/len*o);stripe.rotation.y=Math.atan2(dx,dz);white.push(stripe)}
+ const crossings = mappedCrosswalks(chunk, space);
+ for (const crossing of crossings) for (const paint of crosswalkStripes(crossing)) {
+  const stripe = MeshBuilder.CreateBox('mapped-crosswalk', { width: paint.width, height: .009, depth: paint.length }, scene);
+  stripe.position.set(paint.x, .032, paint.z);
+  stripe.rotation.y = Math.atan2(paint.dirX, paint.dirZ);
+  white.push(stripe);
  }
  merge(white,paintWhite);merge(yellow,paintYellow);
  await progress(68,'Opening the city blocks…');
