@@ -2,6 +2,7 @@ import {MeshBuilder,StandardMaterial,Color3,TransformNode,Vector3} from '@babylo
 import {closestPoint, directedLanes} from './streetGeometry.js';
 import {createCarMesh} from './carMesh.js';
 import { racerFootprint, trafficOverlapsRacer } from './trafficClearance.js';
+import { signalRequestsBrake } from './signalBraking.js';
 import { spawnOccupied } from './startingGrid.js';
 function length(a,b){return Math.hypot(b.x-a.x,b.z-a.z)}
 const RESPAWN_RETRY_SECONDS = 2;
@@ -101,8 +102,8 @@ export class CityLife {
     const ahead = x * dx + z * dz;
     return ahead > 0 && ahead < 9 && Math.abs(x * dz - z * dx) < 2.1;
    });
-   const red=(this.chunk.signals||[]).some(s=>{const x=s.control.x-car.root.position.x,z=s.control.z-car.root.position.z;return s.phase!=='green'&&x*dx+z*dz>3&&x*dx+z*dz<16&&Math.abs(x*dz-z*dx)<car.edge.segment.width_m/2+2});
-   const max=Math.min(car.cruise,car.edge.segment.speed_limit_kmh/3.6*.8),desired=obstructed||red?0:max;car.speed+=Math.max(-12*dt,Math.min(2.8*dt,desired-car.speed));if(desired===0)stopped++;
+   const signalBraking = (this.chunk.signals ?? []).some(signal => signalRequestsBrake(signal, car.edge, position));
+   const max=Math.min(car.cruise,car.edge.segment.speed_limit_kmh/3.6*.8),desired=obstructed||signalBraking?0:max;car.speed+=Math.max(-12*dt,Math.min(2.8*dt,desired-car.speed));if(desired===0)stopped++;
    const step=Math.min(dist,Math.max(0,car.speed)*dt);
    if (step > 0 && blockedByRacer(step)) { car.speed = 0; continue; }
    const nx=position.x+dx*step,nz=position.z+dz*step;
