@@ -4,7 +4,7 @@ import { createCarMesh } from './carMesh.js';
 import { TrafficRules } from './trafficRules.js';
 import { driveSession } from './routePicker.js';
 import { resolveBuildingCollisions } from './collision.js';
-import { spawnOccupied } from './startingGrid.js';
+import { resetCarAtStart } from './startingGrid.js';
 export class CitySimulation {
  constructor(scene,chunk,car,recorder,spawn=chunk.start,reservedStarts=[spawn],remoteRacers=()=>[]){
   this.chunk=chunk;this.car=car;this.recorder=recorder;this.rules=new TrafficRules();this.ambulanceTime=0;this.responders=[];
@@ -17,15 +17,13 @@ export class CitySimulation {
   this.mini=document.createElement('canvas');this.mini.className='mini-map';this.mini.width=this.mini.height=220;document.body.append(this.mini);this.miniTick=0;
   const tools=document.createElement('div');tools.className='game-tools';tools.innerHTML='<button id="return-city">← Leave drive</button><button id="recover-car">Reset car +5s</button>';document.body.append(tools);tools.querySelector('#return-city').onclick=()=>location.reload();
   tools.querySelector('#recover-car').onclick=()=>{
-   const nearbyActors = [...this.life.cars, ...this.life.people, ...this.responders]
+   const vehicles = [...this.life.cars, ...this.responders]
     .filter(actor => actor.root.isEnabled()).map(actor => actor.root.position);
-   if (spawnOccupied(spawn, [...nearbyActors, ...remoteRacers()])) {
+   const pedestrians = this.life.people.filter(person => person.root.isEnabled()).map(person => person.root.position);
+   if (!resetCarAtStart(car, spawn, [...vehicles, ...remoteRacers()], pedestrians)) {
     this.rules.message = 'Start occupied · try reset again when clear';
     return;
    }
-   car.position.set(spawn.x,0,spawn.z);
-   car.heading=Math.atan2(spawn.dirX,spawn.dirZ);
-   car.speed=0;
    this.rules.penalty+=5;
    this.recorder.addPenalty(5);
    this.rules.message='Returned to start · +5s';

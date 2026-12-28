@@ -10,7 +10,9 @@ const BODY_CLEARANCE = 1.65;
 const SAMPLE_STEP = .31;
 
 export function chooseStartingGrid(chunk, space) {
-  return findStarts(chunk, space, 2, true) ?? findStarts(chunk, space, 2, false);
+  const original = findStarts(chunk, space, 2, false);
+  if (original?.every(startClearance(chunk, space))) return original;
+  return findStarts(chunk, space, 2, true) ?? original;
 }
 
 function findStarts(chunk, space, slots, preferClear) {
@@ -110,6 +112,14 @@ export function startingPose(chunk, room, space, mode = 'race', grid = null) {
   return grid[slot];
 }
 
-export function spawnOccupied(spawn, vehicles) {
-  return vehicles.some(vehicle => Math.hypot(vehicle.x - spawn.x, vehicle.z - spawn.z) < MIN_GAP);
+export function spawnOccupied(spawn, occupants, gap = MIN_GAP) {
+  return occupants.some(occupant => Math.hypot(occupant.x - spawn.x, occupant.z - spawn.z) < gap);
+}
+
+export function resetCarAtStart(car, spawn, vehicles, pedestrians) {
+  if (spawnOccupied(spawn, vehicles) || spawnOccupied(spawn, pedestrians, 3.2)) return false;
+  car.position.set(spawn.x, 0, spawn.z);
+  car.heading = Math.atan2(spawn.dirX, spawn.dirZ);
+  car.speed = 0;
+  return true;
 }
